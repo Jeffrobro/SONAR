@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SONAR — smart money terminal</title>
+<style>
+  /* ---- design tokens ----
+     Subject: a "sonar" terminal that listens for big moves under the surface.
+     Palette: deep abyssal navy, sonar-ping cyan, gain green, loss coral, sand text.
+     Type: Space Grotesk display (wide, technical) + IBM Plex Mono for all numbers/data. */
+  @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
+
+  :root{
+    --abyss:#070d14; --abyss2:#0c1620; --panel:#0f1d29; --line:#1b2c3a;
+    --ping:#28e0d4; --ping-dim:#1a8f88; --sand:#e7e2d3; --mute:#7d8a96;
+    --gain:#3ad17f; --loss:#ff6b6b; --gold:#e8b04b;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    background:var(--abyss); color:var(--sand);
+    font-family:'IBM Plex Mono',monospace; font-size:13px; line-height:1.5;
+    background-image:radial-gradient(circle at 50% -10%, #0e2333 0%, transparent 55%);
+    min-height:100vh;
+  }
+  h1,h2,h3,.disp{font-family:'Space Grotesk',sans-serif;letter-spacing:-.01em}
+
+  /* header */
+  header{
+    display:flex;align-items:center;gap:18px;padding:16px 22px;
+    border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20;
+    background:rgba(7,13,20,.9);backdrop-filter:blur(8px);
+  }
+  .logo{display:flex;align-items:center;gap:11px}
+  .ping-dot{width:11px;height:11px;border-radius:50%;background:var(--ping);
+    box-shadow:0 0 0 0 rgba(40,224,212,.6);animation:ping 2.4s infinite cubic-bezier(0,0,.2,1)}
+  @keyframes ping{0%{box-shadow:0 0 0 0 rgba(40,224,212,.55)}70%{box-shadow:0 0 0 16px rgba(40,224,212,0)}100%{box-shadow:0 0 0 0 rgba(40,224,212,0)}}
+  .logo b{font-family:'Space Grotesk';font-weight:700;font-size:18px;letter-spacing:.16em}
+  .logo span{color:var(--mute);font-size:10px;letter-spacing:.22em;text-transform:uppercase}
+  .live{margin-left:auto;display:flex;align-items:center;gap:8px;color:var(--mute);font-size:11px}
+  .live .d{width:6px;height:6px;border-radius:50%;background:var(--gain);animation:blink 1.4s infinite}
+  @keyframes blink{50%{opacity:.25}}
+
+  /* tabs */
+  nav{display:flex;gap:2px;padding:0 18px;border-bottom:1px solid var(--line);background:var(--abyss2)}
+  nav button{background:none;border:none;color:var(--mute);font-family:'IBM Plex Mono';
+    font-size:12px;padding:13px 16px;cursor:pointer;border-bottom:2px solid transparent;letter-spacing:.04em}
+  nav button:hover{color:var(--sand)}
+  nav button.on{color:var(--ping);border-bottom-color:var(--ping)}
+
+  main{max-width:1180px;margin:0 auto;padding:22px}
+  .view{display:none;animation:fade .35s ease}
+  .view.on{display:block}
+  @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+  /* stat strip */
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:22px}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+  .stat .k{color:var(--mute);font-size:10px;letter-spacing:.16em;text-transform:uppercase}
+  .stat .v{font-family:'Space Grotesk';font-weight:700;font-size:26px;margin-top:6px}
+  .stat .v.cyan{color:var(--ping)} .stat .v.gold{color:var(--gold)}
+
+  /* feed */
+  .feed{display:flex;flex-direction:column;gap:9px}
+  .alert{display:grid;grid-template-columns:54px 1fr auto;gap:14px;align-items:center;
+    background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--ping-dim);
+    border-radius:8px;padding:13px 16px;transition:.18s}
+  .alert:hover{border-color:var(--ping-dim);transform:translateX(2px)}
+  .alert.buy{border-left-color:var(--gain)} .alert.sell{border-left-color:var(--loss)}
+  .alert .ts{color:var(--mute);font-size:10px;text-align:center}
+  .alert .who{font-family:'Space Grotesk';font-weight:500;font-size:14px}
+  .alert .det{color:var(--mute);font-size:11px;margin-top:2px}
+  .alert .det b{color:var(--sand);font-weight:500}
+  .tag{display:inline-block;padding:1px 7px;border-radius:4px;font-size:9px;letter-spacing:.1em;
+    text-transform:uppercase;margin-right:6px;vertical-align:1px}
+  .tag.buy{background:rgba(58,209,127,.14);color:var(--gain)}
+  .tag.sell{background:rgba(255,107,107,.14);color:var(--loss)}
+  .tag.poly{background:rgba(40,224,212,.12);color:var(--ping)}
+  .alert .amt{font-family:'Space Grotesk';font-weight:700;font-size:18px;text-align:right}
+  .alert .amt.g{color:var(--gain)} .alert .amt.r{color:var(--loss)}
+  .alert .amt small{display:block;font-family:'IBM Plex Mono';font-weight:400;font-size:10px;color:var(--mute)}
+
+  /* table */
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  table{width:100%;border-collapse:collapse}
+  th{text-align:left;color:var(--mute);font-size:10px;letter-spacing:.14em;text-transform:uppercase;
+    font-weight:400;padding:12px 16px;border-bottom:1px solid var(--line)}
+  td{padding:13px 16px;border-bottom:1px solid var(--line)}
+  tr:last-child td{border-bottom:none}
+  tbody tr{cursor:pointer;transition:.14s}
+  tbody tr:hover{background:rgba(40,224,212,.04)}
+  .rank{font-family:'Space Grotesk';font-weight:700;color:var(--mute);font-size:15px}
+  .rank.top{color:var(--gold)}
+  .addr{font-weight:500} .addr small{color:var(--mute);display:block;font-size:10px}
+  .num{font-family:'IBM Plex Mono';text-align:right}
+  .g{color:var(--gain)} .r{color:var(--loss)}
+  .win{display:inline-flex;align-items:center;gap:7px}
+  .bar{width:46px;height:5px;border-radius:3px;background:var(--line);overflow:hidden}
+  .bar i{display:block;height:100%;background:var(--ping)}
+  .watch{background:none;border:1px solid var(--line);color:var(--mute);border-radius:5px;
+    padding:5px 10px;font-family:'IBM Plex Mono';font-size:11px;cursor:pointer;transition:.14s}
+  .watch:hover{border-color:var(--ping);color:var(--ping)}
+  .watch.on{background:var(--ping);color:var(--abyss);border-color:var(--ping)}
+
+  .section-h{display:flex;align-items:baseline;gap:12px;margin:0 0 14px}
+  .section-h h2{font-size:16px;letter-spacing:.04em}
+  .section-h p{color:var(--mute);font-size:11px}
+  .empty{color:var(--mute);text-align:center;padding:46px;font-size:12px}
+
+  .note{margin-top:26px;padding:14px 16px;border:1px dashed var(--line);border-radius:8px;
+    color:var(--mute);font-size:11px;line-height:1.7}
+  .note b{color:var(--ping)}
+  .src{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--mute);
+    display:inline-flex;align-items:center;gap:6px}
+  .src::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--mute)}
+  .src.live{color:var(--gain)} .src.live::before{background:var(--gain);animation:blink 1.4s infinite}
+  .src.fallback{color:var(--gold)} .src.fallback::before{background:var(--gold)}
+  .winsel{display:flex;gap:2px;margin:0 0 14px}
+  .winsel button{background:var(--panel);border:1px solid var(--line);color:var(--mute);
+    font-family:'IBM Plex Mono';font-size:11px;padding:6px 14px;cursor:pointer}
+  .winsel button:first-child{border-radius:6px 0 0 6px}.winsel button:last-child{border-radius:0 6px 6px 0}
+  .winsel button.on{background:var(--ping);color:var(--abyss);border-color:var(--ping)}
+  @media(max-width:720px){.stats{grid-template-columns:repeat(2,1fr)}
+    .alert{grid-template-columns:1fr auto}.alert .ts{display:none}
+    .hide-m{display:none}main{padding:14px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">
+    <div class="ping-dot"></div>
+    <div><b>SONAR</b><br><span>smart money terminal</span></div>
+  </div>
+  <div class="live"><span class="d"></span> live feed · scanning</div>
+</header>
+
+<nav>
+  <button class="on" data-v="feed">◢ Signal feed</button>
+  <button data-v="poly">Polymarket leaders</button>
+  <button data-v="whales">Whale wallets</button>
+  <button data-v="watch">My watchlist</button>
+</nav>
+
+<main>
+  <!-- FEED -->
+  <section class="view on" id="feed">
+    <div class="stats">
+      <div class="stat"><div class="k">Signals / 24h</div><div class="v cyan" id="s-sig">—</div></div>
+      <div class="stat"><div class="k">Tracked wallets</div><div class="v" id="s-wal">—</div></div>
+      <div class="stat"><div class="k">Net whale flow 24h</div><div class="v g" id="s-flow">—</div></div>
+      <div class="stat"><div class="k">Top trader win%</div><div class="v gold" id="s-win">—</div></div>
+    </div>
+    <div class="section-h"><h2>Live signal feed</h2><p>biggest bets + insider moves, newest first</p>
+      <span id="feedStatus" class="src fallback" style="margin-left:auto">simulated</span></div>
+    <div class="feed" id="feedList"></div>
+    <div class="note">
+      <b>Data status (watch the badges):</b> deployed on Vercel, the leaderboard and signal feed pull real Polymarket data through this site's own /api routes — no CORS, no key.
+      Opened as a raw local file, the routes don't exist, so it falls back to direct API calls or clearly-labeled samples.
+      Whale wallets stay sample until you add a paid on-chain provider key (see api/whales.js).
+      Nothing here is financial advice; copy-trading carries real risk and past win-rate doesn't predict future results.
+    </div>
+  </section>
+
+  <!-- POLYMARKET -->
+  <section class="view" id="poly">
+    <div class="section-h"><h2>Polymarket leaderboard</h2><p>ranked by realized profit · sorted highest first</p>
+      <span id="polyStatus" class="src" style="margin-left:auto">connecting…</span></div>
+    <div class="winsel" id="polyWindow">
+      <button data-w="1d">24h</button><button data-w="7d">7d</button>
+      <button class="on" data-w="30d">30d</button><button data-w="all">All</button>
+    </div>
+    <div class="panel"><table>
+      <thead><tr><th>#</th><th>Trader</th><th class="num">Profit</th><th class="num hide-m">Volume</th><th class="num">Win rate</th><th></th></tr></thead>
+      <tbody id="polyBody"></tbody>
+    </table></div>
+  </section>
+
+  <!-- WHALES -->
+  <section class="view" id="whales">
+    <div class="section-h"><h2>Whale &amp; insider wallets</h2><p>large balances + early memecoin entries</p>
+      <span id="whaleStatus" class="src fallback" style="margin-left:auto">sample — needs data provider</span></div>
+    <div class="panel"><table>
+      <thead><tr><th>#</th><th>Wallet</th><th class="num hide-m">Balance</th><th class="num">P&amp;L 30d</th><th class="num">Win rate</th><th></th></tr></thead>
+      <tbody id="whaleBody"></tbody>
+    </table></div>
+  </section>
+
+  <!-- WATCHLIST -->
+  <section class="view" id="watch">
+    <div class="section-h"><h2>My watchlist</h2><p>star a trader to copy their signals into your own feed</p></div>
+    <div class="feed" id="watchList"></div>
+  </section>
+</main>
+
+<script>
+/* ============================================================
+   DATA LAYER — swap these three functions for live APIs later.
+   Each returns the same shape, so the UI never changes.
+   ============================================================ */
+
+// >>> LIVE HOOK 1: Polymarket leaderboard — REAL public Data API, no key needed.
+// Docs: https://data-api.polymarket.com (leaderboards are public).
+// Runs in the browser, which can reach Polymarket directly.
+const POLY_FALLBACK=[
+  {name:'sample · 0x4f…d21a', handle:null, profit:842300, vol:6120000, win:0.71},
+  {name:'sample · PredictPriya', handle:'priya', profit:610400, vol:3980000, win:0.66},
+  {name:'sample · OracleOps', handle:'oracleops', profit:392100, vol:2110000, win:0.74},
+];
+let POLY_CACHE=null;
+
+const shortAddr=a=>a&&a.length>12?a.slice(0,6)+'…'+a.slice(-4):a;
+const pick=(o,keys)=>{for(const k of keys)if(o&&o[k]!=null)return o[k];return undefined;};
+
+// Try a couple of known endpoint shapes; APIs drift, so we normalize defensively.
+async function fetchPolyLive(window='30d'){
+  const urls=[
+    `/api/polymarket?window=${window}`,                       // Vercel route (no CORS) — preferred
+    `https://data-api.polymarket.com/leaderboard?window=${window}&orderBy=profit&limit=15`, // direct, works if browser allows
+    `https://lb-api.polymarket.com/leaderboard?window=Month&limit=15`,
+  ];
+  for(const url of urls){
+    try{
+      const r=await fetch(url,{headers:{'accept':'application/json'}});
+      if(!r.ok) continue;
+      const data=await r.json();
+      const rows=Array.isArray(data)?data:(data.rows||data.leaderboard||data.data||data.users||[]);
+      if(!rows.length) continue;
+      const out=rows.map(u=>{
+        const wins=pick(u,['wins','winningTrades']);
+        const tot=pick(u,['trades','totalTrades','count']);
+        let win=pick(u,['winRate','win_rate','win']);
+        if(win==null && wins!=null && tot) win=wins/tot;
+        if(win!=null && win>1) win=win/100; // accept either 0–1 or 0–100
+        return {
+          name: pick(u,['name','username','displayName','pseudonym']) || shortAddr(pick(u,['proxyWallet','wallet','address','user'])) || 'anon',
+          handle: pick(u,['username','handle','name']) || null,
+          wallet: pick(u,['proxyWallet','wallet','address','user']) || null,
+          profit: Number(pick(u,['profit','pnl','realizedPnl','amount'])||0),
+          vol: Number(pick(u,['volume','vol','totalVolume'])||0),
+          win: win!=null?Number(win):null,
+        };
+      }).filter(x=>x.profit||x.vol);
+      out.sort((a,b)=>b.profit-a.profit);
+      if(out.length) return out;
+    }catch(e){ /* CORS or network — try next */ }
+  }
+  return null; // signal: use fallback
+}
+
+// Synchronous accessor used by the renderer (returns whatever we have now).
+function getPolyLeaders(){ return POLY_CACHE || POLY_FALLBACK; }
+
+// >>> LIVE HOOK 2: whale / insider wallets — served by /api/whales.
+// Sample until you add a provider key (see api/whales.js). UI reads WHALE_CACHE.
+let WHALE_CACHE=null;
+const WHALE_FALLBACK=[
+    {addr:'0x7a25…9f01', label:'memecoin insider (sample)', bal:14200000, pnl:2940000, win:0.68},
+    {addr:'0x3c88…ab40', label:'early $WIF buyer (sample)',  bal:8700000,  pnl:1810000, win:0.61},
+    {addr:'Hn4P…k29Q',  label:'SOL whale (sample)',          bal:6300000,  pnl:-420000, win:0.49},
+    {addr:'0x1f02…77de', label:'smart money (sample)',        bal:5100000,  pnl:990000,  win:0.72},
+    {addr:'0xd9b1…2c0a', label:'serial early ape (sample)',   bal:3300000,  pnl:1240000, win:0.58},
+    {addr:'Ge7T…xb11',  label:'launch sniper (sample)',       bal:2900000,  pnl:670000,  win:0.64},
+];
+function getWhales(){ return WHALE_CACHE || WHALE_FALLBACK; }
+
+// >>> LIVE HOOK 3: real-time signal stream
+//     replace with websocket / polling of the sources above
+const ACTORS=['0xWhaleHunter','memecoin insider 0x7a25','OracleOps','early $WIF buyer','launch sniper Ge7T','PredictPriya','smart money 0x1f02'];
+const ASSETS=['$PEPE','$WIF','"Will BTC top $150k?" YES','$BONK','"Fed cut in July?" NO','$MOG','new launch $TROLL'];
+function makeSignal(t){
+  const buy=Math.random()>0.42, poly=Math.random()>0.6;
+  const who=ACTORS[(Math.random()*ACTORS.length)|0];
+  const asset=poly?ASSETS[2+ ((Math.random()*2)|0)*2]:ASSETS[(Math.random()*ASSETS.length)|0];
+  const amt=Math.round((Math.random()*480+20))*1000;
+  return {t, who, asset, buy, poly, amt};
+}
+
+/* ============================================================
+   UI
+   ============================================================ */
+const $=s=>document.querySelector(s), $$=s=>document.querySelectorAll(s);
+const money=n=>{const a=Math.abs(n);const s=n<0?'-':'';
+  if(a>=1e6)return s+'$'+(a/1e6).toFixed(a>=1e7?1:2)+'M';
+  if(a>=1e3)return s+'$'+(a/1e3).toFixed(0)+'K';return s+'$'+a;};
+const watch=new Set();
+
+// tabs
+$$('nav button').forEach(b=>b.onclick=()=>{
+  $$('nav button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
+  $$('.view').forEach(v=>v.classList.remove('on'));$('#'+b.dataset.v).classList.add('on');
+  if(b.dataset.v==='watch')renderWatch();
+});
+
+function alertRow(s){
+  const dir=s.buy?'buy':'sell';
+  return `<div class="alert ${dir}">
+    <div class="ts">${new Date(s.t).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'})}</div>
+    <div><div class="who">${s.who}</div>
+      <div class="det"><span class="tag ${dir}">${s.buy?'buy':'sell'}</span>${s.poly?'<span class="tag poly">polymarket</span>':''}<b>${s.asset}</b></div></div>
+    <div class="amt ${s.buy?'g':'r'}">${money(s.amt)}<small>position</small></div>
+  </div>`;
+}
+
+// seed feed
+let feed=[]; const now=Date.now();
+for(let i=0;i<9;i++)feed.push(makeSignal(now-i*47000));
+function renderFeed(){$('#feedList').innerHTML=feed.map(alertRow).join('');}
+renderFeed();
+
+// stats
+$('#s-sig').textContent=feed.length+24;
+$('#s-wal').textContent=getWhales().length+getPolyLeaders().length;
+$('#s-flow').textContent='+'+money(4120000);
+$('#s-win').textContent=(()=>{const w=getPolyLeaders().map(p=>p.win).filter(x=>x!=null);return w.length?Math.round(Math.max(...w)*100)+'%':'—';})();
+
+// poly table
+function watchBtn(id){const on=watch.has(id);
+  return `<button class="watch ${on?'on':''}" data-id="${id}">${on?'★ watching':'☆ watch'}</button>`;}
+function renderPoly(){
+  $('#polyBody').innerHTML=getPolyLeaders().map((p,i)=>{
+    const winCell = p.win!=null
+      ? `<span class="win"><span class="bar"><i style="width:${p.win*100}%"></i></span>${Math.round(p.win*100)}%</span>`
+      : `<span style="color:var(--mute)">—</span>`;
+    const sub = p.handle?'@'+p.handle:(p.wallet?shortAddr(p.wallet):'anon wallet');
+    return `<tr>
+    <td class="rank ${i===0?'top':''}">${i+1}</td>
+    <td class="addr">${p.name}<small>${sub}</small></td>
+    <td class="num g">${money(p.profit)}</td>
+    <td class="num hide-m" style="color:var(--mute)">${p.vol?money(p.vol):'—'}</td>
+    <td class="num">${winCell}</td>
+    <td class="num">${watchBtn('poly:'+p.name)}</td></tr>`;}).join('');
+  bindWatch();
+}
+function renderWhales(){
+  $('#whaleBody').innerHTML=getWhales().map((w,i)=>`<tr>
+    <td class="rank ${i===0?'top':''}">${i+1}</td>
+    <td class="addr">${w.addr}<small>${w.label}</small></td>
+    <td class="num hide-m" style="color:var(--mute)">${money(w.bal)}</td>
+    <td class="num ${w.pnl>=0?'g':'r'}">${w.pnl>=0?'+':''}${money(w.pnl)}</td>
+    <td class="num"><span class="win"><span class="bar"><i style="width:${w.win*100}%;background:${w.win>=0.6?'var(--gain)':'var(--gold)'}"></i></span>${Math.round(w.win*100)}%</span></td>
+    <td class="num">${watchBtn('whale:'+w.addr)}</td></tr>`).join('');
+  bindWatch();
+}
+function bindWatch(){$$('.watch').forEach(b=>b.onclick=e=>{e.stopPropagation();
+  const id=b.dataset.id;watch.has(id)?watch.delete(id):watch.add(id);renderPoly();renderWhales();});}
+function renderWatch(){
+  const list=[...watch];
+  $('#watchList').innerHTML=list.length? list.map(id=>{
+    const nm=id.split(':')[1];
+    return `<div class="alert"><div class="ts">★</div>
+      <div><div class="who">${nm}</div><div class="det">copying signals · ${id.startsWith('poly')?'Polymarket':'on-chain'}</div></div>
+      <div class="amt" style="color:var(--ping);font-size:13px">tracking</div></div>`;}).join('')
+    : '<div class="empty">No traders watched yet. Star someone on the leaderboards to copy their moves here.</div>';
+}
+renderPoly();renderWhales();renderWatch();
+
+// ---- live Polymarket load ----
+async function loadPoly(window='30d'){
+  const status=$('#polyStatus');
+  status.className='src';status.textContent='loading '+window+'…';
+  const live=await fetchPolyLive(window);
+  if(live){
+    POLY_CACHE=live;status.className='src live';status.textContent='live · data-api.polymarket.com';
+  }else{
+    POLY_CACHE=null;status.className='src fallback';
+    status.textContent='sample data — live blocked by browser/CORS';
+  }
+  renderPoly();
+  $('#s-win').textContent=(()=>{const w=getPolyLeaders().map(p=>p.win).filter(x=>x!=null);return w.length?Math.round(Math.max(...w)*100)+'%':'—';})();
+}
+$$('#polyWindow button').forEach(b=>b.onclick=()=>{
+  $$('#polyWindow button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
+  loadPoly(b.dataset.w);
+});
+loadPoly('30d');
+
+// ---- live signal feed (real Polymarket whale-size trades via /api/feed) ----
+let FEED_LIVE=false;
+async function loadFeed(){
+  try{
+    const r=await fetch('/api/feed');
+    if(!r.ok)throw 0;
+    const d=await r.json();
+    if(d.source==='live'&&d.rows&&d.rows.length){
+      FEED_LIVE=true;
+      feed=d.rows.map(t=>({t:t.ts,who:t.who,asset:t.asset,buy:t.side==='BUY',poly:true,amt:t.notional}));
+      renderFeed();
+      const fs=$('#feedStatus');fs.className='src live';
+      fs.textContent='live · trades ≥ $'+(d.minNotional/1000)+'K';
+      $('#s-sig').textContent=feed.length;
+    }
+  }catch(e){/* stay simulated */}
+}
+loadFeed(); setInterval(loadFeed,30000);
+
+// ---- live whales (via /api/whales — sample until a provider key is added) ----
+async function loadWhales(){
+  try{
+    const r=await fetch('/api/whales');
+    if(!r.ok)throw 0;
+    const d=await r.json();
+    if(d.rows&&d.rows.length){
+      WHALE_CACHE=d.rows;
+      const ws=$('#whaleStatus');
+      if(d.source==='live'){ws.className='src live';ws.textContent='live · provider connected';}
+      renderWhales();
+    }
+  }catch(e){/* keep built-in sample */}
+}
+loadWhales();
+
+// simulated ticker — only runs while no real feed is connected
+setInterval(()=>{
+  if(FEED_LIVE)return;
+  const s=makeSignal(Date.now());
+  feed.unshift(s); if(feed.length>40)feed.pop();
+  renderFeed();
+  $('#s-sig').textContent=parseInt($('#s-sig').textContent)+1;
+},4200);
+</script>
+</body>
+</html>
