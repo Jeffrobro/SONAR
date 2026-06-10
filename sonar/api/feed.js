@@ -14,7 +14,7 @@ const MIN_NOTIONAL = 2000; // USD floor for a trade to count as a "signal"
 export default async function handler(req, res) {
   try {
     const r = await fetch(
-      "https://data-api.polymarket.com/trades?limit=200",
+      `https://data-api.polymarket.com/trades?limit=100&filterType=CASH&filterAmount=${MIN_NOTIONAL}`,
       { headers: { accept: "application/json" } }
     );
     if (!r.ok) throw new Error("bad status " + r.status);
