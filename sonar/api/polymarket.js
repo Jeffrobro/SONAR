@@ -10,11 +10,13 @@ const shortAddr = (a) =>
 
 export default async function handler(req, res) {
   const window = String(req.query.window || "30d"); // 1d | 7d | 30d | all
+  const timePeriod =
+    { "1d": "DAY", "7d": "WEEK", "30d": "MONTH", all: "ALL" }[window] || "MONTH";
 
-  // Known endpoint variants — APIs drift, try in order.
+  // Polymarket Data API v1 leaderboard (current). Older variant kept as fallback.
   const urls = [
+    `https://data-api.polymarket.com/v1/leaderboard?category=OVERALL&timePeriod=${timePeriod}&orderBy=PNL&limit=20`,
     `https://data-api.polymarket.com/leaderboard?window=${window}&orderBy=profit&limit=20`,
-    `https://lb-api.polymarket.com/leaderboard?window=${window}&limit=20`,
   ];
 
   for (const url of urls) {
@@ -38,10 +40,10 @@ export default async function handler(req, res) {
             pick(u, ["proxyWallet", "wallet", "address", "user"]) || null;
           return {
             name:
-              pick(u, ["name", "username", "displayName", "pseudonym"]) ||
+              pick(u, ["name", "username", "userName", "displayName", "pseudonym"]) ||
               shortAddr(wallet) ||
               "anon",
-            handle: pick(u, ["username", "handle"]) || null,
+            handle: pick(u, ["username", "userName", "handle"]) || null,
             wallet,
             profit: Number(pick(u, ["profit", "pnl", "realizedPnl", "amount"]) || 0),
             vol: Number(pick(u, ["volume", "vol", "totalVolume"]) || 0),
